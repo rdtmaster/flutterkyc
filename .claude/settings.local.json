@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter --version)",
+      "Read(//home/kali/**)",
+      "Bash(flutter create *)",
+      "Bash(flutter pub *)",
+      "Bash(curl -s 'https://pub.dev/api/packages/sim_data')",
+      "Bash(flutter analyze *)"
+    ]
+  }
+}

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
@@ -94,55 +93,21 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen> {
   }
 
   Future<void> _waitForFaceOrTimeout() async {
-    setState(() => _prompt = 'Center your face in the circle');
-    final c = Completer<void>();
-    Timer? t;
-    t = Timer(const Duration(seconds: 12), () {
-      if (!c.isCompleted) c.complete();
-    });
-    try {
-      await _camera!.startImageStream((image) async {
-        if (c.isCompleted) return;
+    if (mounted) setState(() => _prompt = 'Center your face in the circle');
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    while (mounted && DateTime.now().isBefore(deadline)) {
+      try {
+        final shot = await _camera!.takePicture();
+        final faces =
+            await _detector!.processImage(InputImage.fromFilePath(shot.path));
         try {
-          final input = _toInputImage(image);
-          if (input == null) return;
-          final faces = await _detector!.processImage(input);
-          if (faces.isNotEmpty && !c.isCompleted) c.complete();
+          await File(shot.path).delete();
         } catch (_) {}
-      });
-    } catch (e) {
-      logE('face-stream', e);
-    }
-    await c.future;
-    t.cancel();
-    try {
-      await _camera!.stopImageStream();
-    } catch (_) {}
-  }
-
-  InputImage? _toInputImage(CameraImage image) {
-    try {
-      final WriteBuffer allBytes = WriteBuffer();
-      for (final p in image.planes) {
-        allBytes.putUint8List(p.bytes);
+        if (faces.isNotEmpty) return;
+      } catch (e) {
+        logE('face-poll', e);
       }
-      final bytes = allBytes.done().buffer.asUint8List();
-      final rotation = InputImageRotationValue.fromRawValue(
-              _camera!.description.sensorOrientation) ??
-          InputImageRotation.rotation0deg;
-      final format = InputImageFormatValue.fromRawValue(image.format.raw) ??
-          InputImageFormat.nv21;
-      return InputImage.fromBytes(
-        bytes: bytes,
-        metadata: InputImageMetadata(
-          size: Size(image.width.toDouble(), image.height.toDouble()),
-          rotation: rotation,
-          format: format,
-          bytesPerRow: image.planes.first.bytesPerRow,
-        ),
-      );
-    } catch (_) {
-      return null;
+      await Future.delayed(const Duration(milliseconds: 400));
     }
   }
 
